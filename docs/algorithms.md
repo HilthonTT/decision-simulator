@@ -69,6 +69,30 @@ Updating counts instead of recounting makes one column cost $O(n \log n)$ for th
 
 A node becomes a leaf when it is 8 levels deep, when no question lowers the impurity, or when every question would leave fewer than 3 eggs on a side. Without limits a tree learns every training egg by heart, including the noise.
 
+### Pruning
+
+Some questions hardly help. They cannot be skipped while the tree grows, because a weak question can lead to a strong one. So the tree grows first, and is cut back after that. This is **cost-complexity pruning**.
+
+Every extra leaf has a price $\alpha$. Take a node with $n$ of the tree's $N$ eggs and impurity $G$, and let $\ell$ run over the leaves below it, $L$ in total. The questions below the node are worth
+
+$$\frac{n}{N} G - \sum_{\ell} \frac{n_\ell}{N} G_\ell$$
+
+If that is no more than $\alpha (L - 1)$, the node becomes a leaf. This goes from the bottom up, so each node is judged with what is left below it. Only the training eggs of the tree are used.
+
+**Example.** A question splits 20 of the 1,200 eggs in a tree, and lowers their impurity from 0.5 to 0.45. For the whole tree that is $\frac{20}{1200} \cdot 0.05 = 0.0008$. It adds one leaf, which costs $\alpha = 0.001$, so the question goes.
+
+Pruning helps a single tree, but a forest already cancels out noise by averaging. Here it is only meant to make the trees smaller, so $\alpha$ is the highest price that did not cost accuracy. Averages over 60 times 5-fold cross-validation:
+
+| Price $\alpha$ | Nodes per tree | Forest, every score | Forest, scores missing | With logistic, every score | With logistic, scores missing |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 207 | 79.06% | 74.00% | 81.29% | 75.97% |
+| 0.0005 | 174 | 79.07% | 74.01% | 81.29% | 75.97% |
+| **0.001** | **151** | 79.05% | 73.98% | 81.26% | 75.97% |
+| 0.0015 | 129 | 79.02% | 73.94% | 81.27% | 75.94% |
+| 0.002 | 106 | 78.96% | 73.85% | 81.26% | 75.92% |
+
+At 0.001 the trees are 27% smaller, and no accuracy moves by more than 0.03 points, which is about the noise of this test. At 0.002 the forest starts to lose.
+
 ![One tree in the app: each question splits the eggs, and the blue line is the way of one egg](images/tree.png)
 
 ## Random forest
@@ -161,10 +185,10 @@ Here $v_{cj}$ is the weight from neuron $j$ to class $c$. So a hidden neuron get
 | --- | ---: | ---: |
 | Learner right, first 100 eggs | 59.8% | 60.4% |
 | Learner right, eggs 2,000 to 2,100 | 74.1% | 69.5% |
-| Model right, eggs 2,000 to 2,100 | 78.8% | 45.8% |
+| Model right, eggs 2,000 to 2,100 | 78.9% | 45.8% |
 | Eggs saved by random picks | 176 | 176 |
-| Eggs saved by the model | **403** | 118 |
-| Eggs saved by the retrained model | 396 | 326 |
+| Eggs saved by the model | **402** | 117 |
+| Eggs saved by the retrained model | 394 | 325 |
 | Eggs saved by the learner | 366 | **341** |
 
 The retrained model learns again every 30 days, from the newest 400 eggs. The other model never does.
@@ -242,7 +266,7 @@ A missing score is easy in a normal distribution: leave out its row and column. 
 
 ### Is it realistic?
 
-A test trains on real eggs and predicts both kinds. It gets 81.5% of the real test eggs right and 79.9% of the simulated ones, so they are about equally hard. The true rules reach 82.0% on the simulated eggs.
+A test trains on real eggs and predicts both kinds. It gets 81.8% of the real test eggs right and 79.8% of the simulated ones, so they are about equally hard. The true rules reach 82.0% on the simulated eggs.
 
 ## The hatchery simulation
 
@@ -315,8 +339,8 @@ With **Train again every** on, the models train again on the newest eggs. With *
 
 | Newest eggs | Stable scores | Scores rise by 1 in 100 days |
 | ---: | ---: | ---: |
-| 200 | 383 | **344** |
-| 400 | 394 | 326 |
+| 200 | 382 | **344** |
+| 400 | 395 | 325 |
 | 800 | 401 | 293 |
 | 1,600 | **404** | 268 |
 
@@ -334,7 +358,7 @@ Eggs saved per 100, over 40 hatcheries of 420 days that train again every 30 day
 | --- | ---: | ---: | ---: | ---: |
 | skip | **16.4** | **15.2** | **13.4** | **14.1** |
 | naive | 12.3 | 12.5 | 10.2 | 11.8 |
-| correct | **16.4** | 15.0 | 13.2 | 13.6 |
+| correct | 16.3 | 15.0 | 13.2 | 13.6 |
 
 The trap costs up to a quarter of the saved eggs. Correcting the labels repairs that, but does not beat leaving them out: the labels come from the model's own guesses, so they teach it little that is new. That is why skip is the default.
 
@@ -362,7 +386,7 @@ Averages over 20 hatcheries where care works for 30% of frail eggs, with a sprea
 
 | Nest bond | Really | After 60 days | After 120 days | After 300 days |
 | --- | ---: | ---: | ---: | ---: |
-| None | 17% | 17% | 15% | 13% |
+| None | 17% | 16% | 14% | 13% |
 | Loose | 37% | 36% | 38% | 37% |
 | Close | 57% | 50% | 48% | 52% |
 | Imprinted | 77% | 64% | 71% | 73% |
@@ -389,11 +413,11 @@ Results of `cargo run -- simulate`, with 10 nests, 20 runs of 120 days:
 | --- | ---: | ---: | ---: |
 | Random eggs | 7.3 ± 0.4 | -7.4 ± 1.7 | 31% |
 | Oldest eggs first | 4.8 ± 0.4 | -6.2 ± 1.5 | 32% |
-| Model picks | 16.8 ± 0.5 | **33.0 ± 2.5** | 71% |
-| Retrained model | 16.7 ± 0.5 | 32.5 ± 2.4 | 71% |
+| Model picks | **16.8 ± 0.5** | **32.8 ± 2.5** | 71% |
+| Retrained model | 16.7 ± 0.6 | 32.7 ± 2.5 | 71% |
 | Learner picks | 13.6 ± 0.5 | 22.8 ± 2.3 | 64% |
-| Worth the wood | **16.9 ± 0.6** | 32.7 ± 2.5 | 71% |
-| Explorer picks | 16.6 ± 0.6 | 32.0 ± 2.4 | 70% |
+| Worth the wood | **16.8 ± 0.5** | 32.7 ± 2.4 | 71% |
+| Explorer picks | 16.6 ± 0.6 | 31.9 ± 2.5 | 70% |
 | Perfect knowledge | 22.0 ± 0.6 | 57.0 ± 2.5 | 100% |
 
 ![The Compare screen, with the frail eggs saved by each rule for 2 to 30 warm nests](images/compare.png)
@@ -402,7 +426,7 @@ Three things stand out:
 
 - **A model is worth most when nests are scarce.** With 30 nests there is room for nearly every egg. Then even random picks save more eggs than the model, which skips every egg below 40%. The model still earns more, as it burns less wood.
 - **The rule matters as much as the model.** In a first version eggs kept their nest until they hatched. The same model then saved 10.3 eggs per 100 instead of 16.8, because warm eggs kept others out.
-- **Knowing what care does is worth little here, and a lot elsewhere.** With these settings the old limit of 40% happens to be fine. When care saves 30% of frail eggs with a spread of 60 points, over 300 days, the model loses 7.4 ± 1.2 coins a day and the explorer gains 2.6 ± 0.8.
+- **Knowing what care does is worth little here, and a lot elsewhere.** With these settings the old limit of 40% happens to be fine. When care saves 30% of frail eggs with a spread of 60 points, over 300 days, the model loses 7.4 ± 1.2 coins a day and the explorer gains 2.5 ± 0.8.
 
 ## Trying other assumptions
 
@@ -416,16 +440,16 @@ The rule that gains the most coins a day, with 10 nests and 20 runs of 300 days:
 | ---: | --- | --- | --- |
 | 10 to 20% | No warm nests ~ 0.0 | No warm nests ~ 0.0 | No warm nests ~ 0.0 |
 | 30% | No warm nests ~ 0.0 | Worth the wood 1.0 | Worth the wood 0.9 |
-| 40% | Worth the wood 6.3 | Retrained model 7.2 | Retrained model 5.3 |
-| 50% | Worth the wood 16.9 | Retrained model 16.2 | Retrained model 12.1 |
-| 70% | Model picks ~ 38.8 | Retrained model 34.3 | Retrained model 25.6 |
-| 90% | Model picks ~ 59.4 | Retrained model 51.3 | Retrained model 38.3 |
-| 100% | Worth the wood ~ 70.3 | Retrained model 60.4 | Retrained model 44.5 |
+| 40% | Worth the wood 6.3 | Retrained model 7.0 | Retrained model 5.1 |
+| 50% | Worth the wood ~ 16.8 | Retrained model 16.0 | Retrained model 12.2 |
+| 70% | Model picks ~ 38.7 | Retrained model 34.1 | Retrained model 25.6 |
+| 90% | Worth the wood ~ 59.5 | Retrained model 51.1 | Retrained model 38.2 |
+| 100% | Worth the wood ~ 70.3 | Retrained model 60.0 | Retrained model 44.6 |
 
 - **Winners are compared run by run.** Two rules meet the same eggs, so the difference per run says more than two separate averages. A ~ means that another rule may be just as good, as the lead over it is within the margin.
 - **Nests pay off from about 35%.** Below that, saved eggs hardly bring in more than the wood costs.
-- **The model does not know how well care works.** It gives a nest to any egg with at least 40% for Frail. At 30% care that loses 6.0 coins a day with stable scores. Worth the wood holds back, and about breaks even. That is why it ties with no nests at all when care does little.
-- **Finding out has a price.** When care saves only 10% of frail eggs, the explorer spends 7.8 coins a day on learning that. From 40% on, it stays within a coin a day of the rule that was told.
+- **The model does not know how well care works.** It gives a nest to any egg with at least 40% for Frail. At 30% care that loses 6.1 coins a day with stable scores. Worth the wood holds back, and about breaks even. That is why it ties with no nests at all when care does little.
+- **Finding out has a price.** When care saves only 10% of frail eggs, the explorer spends almost 8 coins a day on learning that. From 40% on, it stays within a coin a day of the rule that was told.
 - **Some winners are luck.** With hundreds of comparisons at 95% certainty, a few are wrong. Trust a region of the table, not one place in it.
 
 ## What this cannot tell you

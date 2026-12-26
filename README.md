@@ -14,11 +14,11 @@ With 10 warm nests, over 20 simulated hatcheries of 120 days that all get the sa
 | --- | ---: | ---: |
 | Random eggs | 7.3 | -7.4 |
 | Oldest eggs first | 4.8 | -6.2 |
-| Model picks | 16.8 | **33.0** |
-| Retrained model | 16.7 | 32.5 |
+| Model picks | **16.8** | **32.8** |
+| Retrained model | 16.7 | 32.7 |
 | Learner picks | 13.6 | 22.8 |
-| Worth the wood | **16.9** | 32.7 |
-| Explorer picks | 16.6 | 32.0 |
+| Worth the wood | **16.8** | 32.7 |
+| Explorer picks | 16.6 | 31.9 |
 | Perfect knowledge | 22.0 | 57.0 |
 
 Of the rules that use a model, the learner clearly trails here. The others are too close to call.
@@ -36,7 +36,7 @@ That matters when care does not help every egg equally. Here a nest saves 30% of
 | --- | ---: |
 | Model picks | -7.4 |
 | Worth the wood | -2.0 |
-| Explorer picks | **2.6** |
+| Explorer picks | **2.5** |
 | Perfect knowledge | 14.1 |
 
 The learner is a small neural network, also written from scratch. It starts knowing nothing and learns from every egg that hatches. The model beats it as long as the world stays the same. When scores slowly change, a model that nobody trains again falls behind: the learner saves about three times as many eggs. Training the model again every 30 days on the newest 400 eggs repairs most of that. It then saves almost as many eggs as the learner, and earns more.
@@ -48,9 +48,9 @@ Average accuracy over 15 rounds of cross-validation, where every egg is predicte
 | Model | Every score known | Scores missing |
 | --- | ---: | ---: |
 | Always answer Thriving | 47.2% | 47.2% |
-| Forest alone | 79.3% | 74.1% |
+| Forest alone | 79.0% | 74.1% |
 | Logistic regression alone | 81.6% | 76.0% |
-| Both together | 81.4% | 75.8% |
+| Both together | 81.5% | 75.9% |
 
 Scores are missing in most real incubating eggs. Adding the logistic regression clearly beats the forest alone, but it does just as well by itself: the difference is smaller than the luck of the split.
 
@@ -124,7 +124,7 @@ The terminal app has four views. Switch with `tab` or `1` to `4`, press `?` for 
 
 1. Each of the 100 trees gets its own random sample of the eggs.
 2. At each split, it tries 5 random features and keeps the question that leaves the least mixed groups (lowest Gini impurity).
-3. It stops at 8 levels of questions, or when no split helps.
+3. It stops at 8 levels of questions, or when no split helps. Then questions that hardly helped are pruned away, which makes the trees about a quarter smaller.
 4. Every tree gives the class shares of the leaf an egg lands in, and the forest averages them.
 5. A logistic regression, also written from scratch, adds up weighted scores. It has an equal say with the forest.
 6. Most incubating eggs still miss their later scores, so there is a pair of models for the first 4, 8, 12 and 16 scores. The final predictions learn from all 1,600 hatched eggs.
