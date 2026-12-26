@@ -202,6 +202,7 @@ mod tests {
             max_depth: 5,
             min_leaf: 2,
             max_features: 1,
+            prune: 0.0,
         };
         let forest = RandomForest::fit(&eggs, 4, &params, &mut Rng::new(3));
         let columns = ["a", "b"].map(String::from);

@@ -779,6 +779,7 @@ mod tests {
             max_depth: 6,
             min_leaf: 3,
             max_features: 5,
+            prune: 0.0,
         };
         let model = Ensemble::fit(&rows, 10, &params, &mut Rng::new(7));
         (Arc::new(Generator::fit(&rows)), Arc::new(model), rows)

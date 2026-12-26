@@ -12,6 +12,9 @@ pub struct Params {
     pub min_leaf: usize,
     /// How many randomly picked features each split may look at.
     pub max_features: usize,
+    /// How much every extra leaf must lower the impurity of the whole tree to be kept.
+    /// 0 keeps every question.
+    pub prune: f64,
 }
 
 impl Params {
@@ -20,6 +23,7 @@ impl Params {
         max_depth: 8,
         min_leaf: 3,
         max_features: 5,
+        prune: 0.001,
     };
 }
 
@@ -44,10 +48,11 @@ pub struct DecisionTree {
 }
 
 impl DecisionTree {
-    /// Grows a tree on the rows whose indices are in `sample`.
+    /// Grows a tree on the rows whose indices are in `sample`, then prunes it.
     pub fn fit(rows: &[Row], sample: &[usize], params: &Params, rng: &mut Rng) -> Self {
+        let grown = build_tree(rows, sample, params, 0, rng);
         DecisionTree {
-            root: build_tree(rows, sample, params, 0, rng),
+            root: prune(grown, sample.len(), params.prune).root,
         }
     }
 
@@ -175,6 +180,56 @@ fn build_tree(
     }
 }
 
+/// A pruned part of a tree, with what is needed to judge it.
+struct Pruned {
+    root: Node,
+    /// The impurity of its leaves, weighted by their share of all eggs.
+    impurity: f64,
+    leaves: usize,
+}
+
+/// Cost-complexity pruning, from the leaves up: turns a question into a leaf when
+/// everything below it lowers the impurity by no more than `price` for each extra leaf.
+fn prune(node: Node, total: usize, price: f64) -> Pruned {
+    let (Node::Leaf { counts } | Node::Internal { counts, .. }) = &node;
+    let counts = *counts;
+    let eggs: usize = counts.iter().sum();
+    let as_leaf = Pruned {
+        root: Node::Leaf { counts },
+        impurity: gini_impurity(&counts) * eggs as f64 / total as f64,
+        leaves: 1,
+    };
+    let Node::Internal {
+        feature,
+        value,
+        left,
+        right,
+        ..
+    } = node
+    else {
+        return as_leaf;
+    };
+
+    let left = prune(*left, total, price);
+    let right = prune(*right, total, price);
+    let impurity = left.impurity + right.impurity;
+    let leaves = left.leaves + right.leaves;
+    if as_leaf.impurity - impurity <= price * (leaves - 1) as f64 {
+        return as_leaf;
+    }
+    Pruned {
+        root: Node::Internal {
+            counts,
+            feature,
+            value,
+            left: Box::new(left.root),
+            right: Box::new(right.root),
+        },
+        impurity,
+        leaves,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,9 +246,21 @@ mod tests {
             max_depth,
             min_leaf,
             max_features: 2,
+            prune: 0.0,
         };
         let sample: Vec<usize> = (0..20).collect();
         DecisionTree::fit(&rows(), &sample, &params, &mut Rng::new(1))
+    }
+
+    /// Asks if the first feature is at most `value`.
+    fn ask(value: f64, counts: Counts, left: Node, right: Node) -> Node {
+        Node::Internal {
+            counts,
+            feature: 0,
+            value,
+            left: Box::new(left),
+            right: Box::new(right),
+        }
     }
 
     #[test]
@@ -212,6 +279,42 @@ mod tests {
     fn stops_at_the_limits() {
         assert!(matches!(fit(0, 1).root, Node::Leaf { counts: [12, 8, 0] }));
         assert!(matches!(fit(3, 11).root, Node::Leaf { .. }));
+    }
+
+    #[test]
+    fn prunes_questions_that_help_too_little() {
+        // The first question lowers the impurity by 0.32, the one below it by 0.01.
+        let tree = || {
+            let below = ask(
+                2.0,
+                [9, 1, 0],
+                Node::Leaf { counts: [5, 0, 0] },
+                Node::Leaf { counts: [4, 1, 0] },
+            );
+            let right = Node::Leaf { counts: [1, 9, 0] };
+            ask(5.0, [10, 10, 0], below, right)
+        };
+        let leaves = |price| prune(tree(), 20, price).leaves;
+
+        assert_eq!([0.0, 0.005, 0.02, 0.3, 0.4].map(leaves), [3, 3, 2, 2, 1]);
+        assert!(matches!(
+            prune(tree(), 20, 0.4).root,
+            Node::Leaf {
+                counts: [10, 10, 0]
+            }
+        ));
+    }
+
+    #[test]
+    fn a_weak_question_stays_when_the_ones_below_it_help() {
+        // Neither side is purer after the first question, but the next ones split perfectly.
+        let pair = |value| {
+            let left = Node::Leaf { counts: [5, 0, 0] };
+            let right = Node::Leaf { counts: [0, 5, 0] };
+            ask(value, [5, 5, 0], left, right)
+        };
+        let tree = ask(5.0, [10, 10, 0], pair(2.0), pair(8.0));
+        assert_eq!(prune(tree, 20, 0.1).leaves, 4);
     }
 
     #[test]

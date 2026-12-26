@@ -90,6 +90,7 @@ mod tests {
             max_depth: 3,
             min_leaf: 1,
             max_features: 2,
+            prune: 0.0,
         };
         let forest = RandomForest::fit(&rows, 25, &params, &mut Rng::new(1));
 

@@ -94,6 +94,7 @@ mod tests {
             max_depth: 3,
             min_leaf: 1,
             max_features: 5,
+            prune: 0.0,
         };
         let model = Ensemble::fit(&rows, 10, &params, &mut Rng::new(1));
 
